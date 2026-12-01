@@ -1,0 +1,19 @@
+# Виртуальное окружение
+.venv/
+venv/
+env/
+
+# Python кэш
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Базы данных
+*.sqlite
+*.db
+
+# Настройки IDE
+.idea/
+
+# Логи и прочее
+*.log

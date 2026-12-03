@@ -1,24 +1,31 @@
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask_login import UserMixin  # Добавляем для интеграции с Flask-Login
 
-# Создаем объект SQLAlchemy для работы с базой данных
 db = SQLAlchemy()
 
 
-# Модель пользователя (таблица users)
-class User(db.Model):
+# Наследуемся от UserMixin, чтобы Flask-Login понимал, что это пользователь
+class User(UserMixin, db.Model):
     __tablename__ = 'users'
 
-    # Основные поля
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128), nullable=False)
-    role = db.Column(db.String(20), nullable=False, default='worker')  # admin, manager, worker
+    password_hash = db.Column(db.String(256), nullable=False)  # Увеличили длину под хэш
+    role = db.Column(db.String(20), nullable=False, default='worker')
 
-    # Связи: один пользователь может иметь много проектов, задач и комментариев
     projects = db.relationship('Project', backref='manager', lazy=True)
     tasks = db.relationship('Task', backref='assignee', lazy=True)
     comments = db.relationship('Comment', backref='author', lazy=True)
+
+    # Метод для установки пароля (хэширует его)
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    # Метод для проверки пароля при входе
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
 
 
 # Модель проекта (таблица projects)

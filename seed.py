@@ -10,12 +10,21 @@ def seed_data():
         db.drop_all()
         db.create_all()
 
-        # 1. Создаем пользователей с разными ролями
-        admin = User(username='admin', password_hash='hash123', role='admin')
-        manager1 = User(username='ivan_manager', password_hash='hash123', role='manager')
-        manager2 = User(username='anna_manager', password_hash='hash123', role='manager')
-        worker1 = User(username='petr_worker', password_hash='hash123', role='worker')
-        worker2 = User(username='olga_worker', password_hash='hash123', role='worker')
+        # 1. Создаем пользователей с разными ролями и ХЭШИРОВАННЫМИ паролями
+        admin = User(username='admin', role='admin')
+        admin.set_password('admin123')
+
+        manager1 = User(username='ivan_manager', role='manager')
+        manager1.set_password('manager123')
+
+        manager2 = User(username='anna_manager', role='manager')
+        manager2.set_password('manager123')
+
+        worker1 = User(username='petr_worker', role='worker')
+        worker1.set_password('worker123')
+
+        worker2 = User(username='olga_worker', role='worker')
+        worker2.set_password('worker123')
 
         # Добавляем всех пользователей в сессию и сохраняем в БД
         db.session.add_all([admin, manager1, manager2, worker1, worker2])

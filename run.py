@@ -1,7 +1,9 @@
 from flask import Flask, render_template, request, jsonify, session
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
-from models import db, User
+from models import db, User, Project, Task, Comment
 from functools import wraps
+import math # Для округления страниц
+
 
 app = Flask(__name__)
 # Секретный ключ нужен для шифрования сессионных cookie
@@ -101,6 +103,96 @@ def get_all_users():
     users = User.query.all()
     return jsonify([{"id": u.id, "username": u.username, "role": u.role} for u in users])
 
+
+# --- Обработчик ошибок (JSON вместо HTML) ---
+@app.errorhandler(404)
+def not_found_error(error):
+    return jsonify({"error": "Ресурс не найден (404)"}), 404
+
+
+@app.errorhandler(500)
+def internal_error(error):
+    return jsonify({"error": "Внутренняя ошибка сервера (500)"}), 500
+
+
+# --- API ДЛЯ ПРОЕКТОВ С ПАГИНАЦИЕЙ ---
+@app.route('/api/projects', methods=['GET'])
+@login_required
+def get_projects():
+    # Получаем номер страницы из URL (по умолчанию 1)
+    page = request.args.get('page', 1, type=int)
+    # Получаем количество элементов на странице (по умолчанию 10)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    # Используем встроенную пагинацию SQLAlchemy
+    pagination = Project.query.paginate(page=page, per_page=per_page, error_out=False)
+
+    projects = []
+    for project in pagination.items:
+        projects.append({
+            "id": project.id,
+            "name": project.name,
+            "description": project.description,
+            "manager_id": project.manager_id
+        })
+
+    return jsonify({
+        "data": projects,
+        "meta": {
+            "page": page,
+            "per_page": per_page,
+            "total": pagination.total,
+            "pages": pagination.pages
+        }
+    }), 200
+
+
+# --- API для задач с фильтрацией и пагинацией  ---
+@app.route('/api/tasks', methods=['GET'])
+@login_required
+def get_tasks():
+    # 1. Параметры пагинации
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    # 2. Параметры фильтрации (например, ?status=done)
+    status_filter = request.args.get('status')
+
+    # Базовый запрос
+    query = Task.query
+
+    # 3. Ограничение доступа по ролям
+    # Если текущий пользователь - исполнитель (worker), он видит только свои задачи
+    if current_user.role == 'worker':
+        query = query.filter(Task.assignee_id == current_user.id)
+
+    # Применяем фильтр по статусу, если он передан
+    if status_filter:
+        query = query.filter(Task.status == status_filter)
+
+    # Выполняем запрос с пагинацией
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+
+    tasks = []
+    for task in pagination.items:
+        tasks.append({
+            "id": task.id,
+            "title": task.title,
+            "status": task.status,
+            "deadline": task.deadline.isoformat() if task.deadline else None,
+            "project_id": task.project_id,
+            "assignee_id": task.assignee_id
+        })
+
+    return jsonify({
+        "data": tasks,
+        "meta": {
+            "page": page,
+            "per_page": per_page,
+            "total": pagination.total,
+            "pages": pagination.pages
+        }
+    }), 200
 
 if __name__ == '__main__':
     with app.app_context():

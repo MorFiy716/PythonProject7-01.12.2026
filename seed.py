@@ -51,7 +51,21 @@ def seed_data():
                      deadline=datetime.utcnow() + timedelta(days=5),
                      project_id=project2.id, assignee_id=worker1.id)
 
-        db.session.add_all([task1, task2, task3])
+        # Создаем дополнительные задачи для проверки пагинации
+        extra_tasks = []
+        for i in range(4, 20):  # Создаст 16 задач (с 4 по 19)
+            new_task = Task(
+                title=f'Задача {i}',
+                status='todo' if i % 2 == 0 else 'in_progress',
+                project_id=project1.id if i % 2 == 0 else project2.id,
+                assignee_id=worker1.id if i % 3 == 0 else worker2.id
+            )
+            extra_tasks.append(new_task)
+
+        # Объединяем базовые задачи и дополнительные
+        all_tasks = [task1, task2, task3] + extra_tasks
+
+        db.session.add_all(all_tasks)
         db.session.commit()
 
         # 4. Создаем комментарии (привязываем к задачам и авторам)

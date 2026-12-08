@@ -193,6 +193,28 @@ def get_tasks():
             "pages": pagination.pages
         }
     }), 200
+
+
+# API для обновления статуса задачи (нужно для Drag-and-Drop)
+@app.route('/api/tasks/<int:task_id>', methods=['PUT'])
+@login_required
+def update_task_status(task_id):
+    task = Task.query.get(task_id)
+    if not task:
+        return jsonify({"error": "Задача не найдена"}), 404
+
+    # Проверка прав: исполнитель может менять только свои задачи
+    if current_user.role == 'worker' and task.assignee_id != current_user.id:
+        return jsonify({"error": "Вы не можете менять чужую задачу"}), 403
+
+    data = request.get_json()
+    if 'status' in data:
+        task.status = data['status']
+        db.session.commit()
+        return jsonify({"message": "Статус обновлен", "new_status": task.status}), 200
+
+    return jsonify({"error": "Не передан новый статус"}), 400
+
 # --- Маршруты для отображения страниц D05---
 @app.route('/login')
 def login_page():
@@ -207,7 +229,7 @@ def dashboard_page():
 @login_required
 def admin_page():
     return render_template('admin.html')
-# ------------------------------------
+# -------------------------------------------
 
 if __name__ == '__main__':
     with app.app_context():

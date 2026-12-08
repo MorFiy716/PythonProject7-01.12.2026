@@ -5,53 +5,137 @@
 {% block content %}
 <h2 style="margin-bottom: 20px; color: #2c3e50;">Мои задачи</h2>
 
-<!-- Сетка для колонок -->
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
 
     <!-- Колонка Todo -->
     <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
         <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">To Do</h3>
-        <div class="task-list" id="todo-list">
-            <!-- Карточки задач будут добавляться через JS -->
-            <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
-                <h4 style="margin-bottom: 5px;">Спроектировать БД</h4>
-                <p style="font-size: 12px; color: #888;">Дедлайн: 05.12.2026</p>
-            </div>
-        </div>
+        <div class="task-list" id="todo-list" data-status="todo" style="min-height: 200px;"></div>
     </div>
 
     <!-- Колонка In Progress -->
     <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
         <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">In Progress</h3>
-        <div class="task-list" id="in-progress-list">
-             <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
-                <h4 style="margin-bottom: 5px;">Написать API</h4>
-                <p style="font-size: 12px; color: #888;">Дедлайн: 07.12.2026</p>
-            </div>
-        </div>
+        <div class="task-list" id="in-progress-list" data-status="in_progress" style="min-height: 200px;"></div>
     </div>
 
     <!-- Колонка Done -->
     <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
         <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">Done</h3>
-        <div class="task-list" id="done-list">
-             <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
-                <h4 style="margin-bottom: 5px;">Подготовить баннеры</h4>
-                <p style="font-size: 12px; color: #888;">Дедлайн: 09.12.2026</p>
-            </div>
-        </div>
+        <div class="task-list" id="done-list" data-status="done" style="min-height: 200px;"></div>
     </div>
 </div>
 
-<!-- CSS для Drag-and-Drop -->
 <style>
-    .task-card:active {
-        cursor: grabbing; /* Курсор "рука" при захвате */
-        opacity: 0.7;     /* Прозрачность при перетаскивании */
-        transform: scale(0.98);
+    .task-card {
+        background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;
     }
-    .task-list {
-        min-height: 200px; /* Чтобы можно было бросать задачи в пустую колонку */
+    .task-card:active {
+        cursor: grabbing;
+        opacity: 0.6; /* Прозрачность при перетаскивании */
+    }
+    .task-list.drag-over {
+        background-color: #d1e7dd; /* Подсветка колонки, куда бросаем */
+        border: 2px dashed #198754;
     }
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Загрузка задач при открытии страницы
+    fetchTasks();
+
+    async function fetchTasks() {
+        try {
+            const response = await fetch('/api/tasks?per_page=100'); // Берем все задачи
+            const result = await response.json();
+
+            if (response.ok) {
+                // Очищаем колонки перед отрисовкой
+                document.getElementById('todo-list').innerHTML = '';
+                document.getElementById('in-progress-list').innerHTML = '';
+                document.getElementById('done-list').innerHTML = '';
+
+                result.data.forEach(task => {
+                    const card = createCard(task);
+                    // Определяем, в какую колонку положить задачу
+                    let listId = 'todo-list';
+                    if (task.status === 'in_progress') listId = 'in-progress-list';
+                    if (task.status === 'done') listId = 'done-list';
+
+                    document.getElementById(listId).appendChild(card);
+                });
+            }
+        } catch (error) {
+            console.error("Ошибка загрузки задач:", error);
+        }
+    }
+
+    // 2. Создание HTML-элемента карточки
+    function createCard(task) {
+        const card = document.createElement('div');
+        card.className = 'task-card';
+        card.draggable = true;
+        card.id = `task-${task.id}`;
+        card.innerHTML = `
+            <h4 style="margin-bottom: 5px;">${task.title}</h4>
+            <p style="font-size: 12px; color: #888;">ID: ${task.id}</p>
+        `;
+
+        // Начало перетаскивания
+        card.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData('text/plain', task.id);
+            e.dataTransfer.effectAllowed = 'move';
+            // Запоминаем исходную колонку для отката при ошибке
+            card.dataset.originalList = card.parentElement.id;
+        });
+
+        return card;
+    }
+
+    // 3. Настройка Drag-and-Drop для колонок
+    const lists = document.querySelectorAll('.task-list');
+    lists.forEach(list => {
+        list.addEventListener('dragover', (e) => {
+            e.preventDefault(); // Разрешаем бросок
+            list.classList.add('drag-over');
+        });
+
+        list.addEventListener('dragleave', () => {
+            list.classList.remove('drag-over');
+        });
+
+        list.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            list.classList.remove('drag-over');
+
+            const taskId = e.dataTransfer.getData('text/plain');
+            const draggedCard = document.getElementById(`task-${taskId}`);
+            const newStatus = list.dataset.status;
+            const originalListId = draggedCard.dataset.originalList;
+
+            // Меняем колонку визуально сразу
+            list.appendChild(draggedCard);
+
+            // 4. Отправляем PUT-запрос на сервер
+            try {
+                const response = await fetch(`/api/tasks/${taskId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ status: newStatus })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Ошибка сервера');
+                }
+            } catch (error) {
+                // Если ошибка — возвращаем карточку на прежнее место
+                alert('Не удалось сохранить изменения. Карточка возвращена назад.');
+                document.getElementById(originalListId).appendChild(draggedCard);
+            }
+        });
+    });
+});
+</script>
 {% endblock %}

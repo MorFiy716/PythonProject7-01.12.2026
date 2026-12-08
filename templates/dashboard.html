@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Канбан-доска{% endblock %}
+
+{% block content %}
+<h2 style="margin-bottom: 20px; color: #2c3e50;">Мои задачи</h2>
+
+<!-- Сетка для колонок -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+
+    <!-- Колонка Todo -->
+    <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
+        <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">To Do</h3>
+        <div class="task-list" id="todo-list">
+            <!-- Карточки задач будут добавляться через JS -->
+            <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
+                <h4 style="margin-bottom: 5px;">Спроектировать БД</h4>
+                <p style="font-size: 12px; color: #888;">Дедлайн: 05.12.2026</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Колонка In Progress -->
+    <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
+        <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">In Progress</h3>
+        <div class="task-list" id="in-progress-list">
+             <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
+                <h4 style="margin-bottom: 5px;">Написать API</h4>
+                <p style="font-size: 12px; color: #888;">Дедлайн: 07.12.2026</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Колонка Done -->
+    <div class="column" style="background: #e9ecef; padding: 15px; border-radius: 8px;">
+        <h3 style="text-align: center; color: #6c757d; margin-bottom: 15px;">Done</h3>
+        <div class="task-list" id="done-list">
+             <div class="task-card" draggable="true" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: grab; transition: 0.2s;">
+                <h4 style="margin-bottom: 5px;">Подготовить баннеры</h4>
+                <p style="font-size: 12px; color: #888;">Дедлайн: 09.12.2026</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CSS для Drag-and-Drop -->
+<style>
+    .task-card:active {
+        cursor: grabbing; /* Курсор "рука" при захвате */
+        opacity: 0.7;     /* Прозрачность при перетаскивании */
+        transform: scale(0.98);
+    }
+    .task-list {
+        min-height: 200px; /* Чтобы можно было бросать задачи в пустую колонку */
+    }
+</style>
+{% endblock %}

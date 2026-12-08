@@ -147,7 +147,7 @@ def get_projects():
     }), 200
 
 
-# --- API для задач с фильтрацией и пагинацией  ---
+# --- API для задач с фильтрацией и пагинацией ---
 @app.route('/api/tasks', methods=['GET'])
 @login_required
 def get_tasks():
@@ -193,6 +193,21 @@ def get_tasks():
             "pages": pagination.pages
         }
     }), 200
+# --- Маршруты для отображения страниц D05---
+@app.route('/login')
+def login_page():
+    return render_template('login.html')
+
+@app.route('/dashboard')
+@login_required
+def dashboard_page():
+    return render_template('dashboard.html')
+
+@app.route('/admin')
+@login_required
+def admin_page():
+    return render_template('admin.html')
+# ------------------------------------
 
 if __name__ == '__main__':
     with app.app_context():

@@ -1,12 +1,20 @@
 from flask import Flask, render_template, request, jsonify
-from models import db, User, Project
+from models import db, User, Project, Task
 from repositories.task_repo import TaskRepository
 from functools import wraps
 import jwt
 import datetime
 import threading
 import time
+import logging
 
+# --- НАСТРОЙКА ЛОГИРОВАНИЯ ---
+logging.basicConfig(
+    filename='app.log',
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    encoding='utf-8'
+)
 
 # --- ФОНОВАЯ ОТПРАВКА УВЕДОМЛЕНИЙ ---
 def send_notification_async(task_title, new_status):
@@ -109,7 +117,11 @@ def login():
             'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=2)
         }, app.config['SECRET_KEY'], algorithm="HS256")
 
+        logging.info(f"Успешный вход пользователя: {user.username}")
+
         return jsonify({"token": token, "role": user.role}), 200
+
+    logging.warning(f"Неудачная попытка входа с логином: {data.get('username')}")
 
     return jsonify({"error": "Неверный логин или пароль"}), 401
 
@@ -219,6 +231,8 @@ def update_task_status(current_user, task_id):
     if 'status' in data:
         # ИСПОЛЬЗУЕМ РЕПОЗИТОРИЙ ДЛЯ ОБНОВЛЕНИЯ
         TaskRepository.update_status(task, data['status'])
+
+        logging.info(f"Задача '{task.title}' (ID: {task.id}) изменена на статус: {task.status}")
 
         # ЗАПУСКАЕМ УВЕДОМЛЕНИЕ В ФОНЕ (не блокирует ответ)
         send_notification_async(task.title, task.status)

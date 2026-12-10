@@ -34,7 +34,7 @@
         <div>
             <a href="/dashboard">Доска</a>
             <a href="/admin">Админ-панель</a>
-            <a href="/logout">Выйти</a>
+           <a href="#" onclick="localStorage.removeItem('jwt_token'); window.location.href='/login';">Выйти</a>
         </div>
     </nav>
 

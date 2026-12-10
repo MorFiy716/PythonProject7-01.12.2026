@@ -35,7 +35,8 @@
         });
         const data = await response.json();
         if (response.ok) {
-            window.location.href = '/dashboard'; // Переход на доску при успехе
+            localStorage.setItem('jwt_token', data.token); // Сохраняем токен
+            window.location.href = '/dashboard';
         } else {
             document.getElementById('message').innerText = data.error;
         }

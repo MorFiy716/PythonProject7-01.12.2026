@@ -46,9 +46,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Загрузка задач при открытии страницы
     fetchTasks();
 
+    function getHeaders() {
+        const token = localStorage.getItem('jwt_token');
+        return {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}` // Передаем токен
+        };
+    }
+
     async function fetchTasks() {
         try {
-            const response = await fetch('/api/tasks?per_page=100'); // Берем все задачи
+            const response = await fetch('/api/tasks?per_page=100', {
+                headers: getHeaders() // Добавляем токен
+            });
             const result = await response.json();
 
             if (response.ok) {
@@ -122,7 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`/api/tasks/${taskId}`, {
                     method: 'PUT',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: getHeaders(), // Добавляем токен
                     body: JSON.stringify({ status: newStatus })
                 });
 

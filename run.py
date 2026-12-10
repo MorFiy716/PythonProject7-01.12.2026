@@ -1,8 +1,9 @@
-from flask import Flask, render_template, request, jsonify, session
-from flask_login import LoginManager, login_user, logout_user, login_required, current_user
-from models import db, User, Project, Task, Comment
+from flask import Flask, render_template, request, jsonify
+from models import db, User, Project
+from repositories.task_repo import TaskRepository
 from functools import wraps
-import math # Для округления страниц
+import jwt
+import datetime
 
 
 app = Flask(__name__)
@@ -13,35 +14,45 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
 
-# Настройка менеджера сессий
-login_manager = LoginManager()
-login_manager.init_app(app)
+# --- ДЕКОРАТОР ДЛЯ ПРОВЕРКИ JWT-ТОКЕНА ---
+def token_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = None
+        # Ищем токен в заголовке Authorization: Bearer <token>
+        if 'Authorization' in request.headers:
+            auth_header = request.headers['Authorization']
+            if auth_header.startswith('Bearer '):
+                token = auth_header.split(" ")[1]
 
+        if not token:
+            return jsonify({'error': 'Токен отсутствует. Доступ запрещен.'}), 401
 
-# Функция, которая говорит Flask-Login, как загружать пользователя из БД по ID
-@login_manager.user_loader
-def load_user(user_id):
-    return User.query.get(int(user_id))
+        try:
+            # Расшифровываем токен
+            data = jwt.decode(token, app.config['SECRET_KEY'], algorithms=["HS256"])
+            current_user = User.query.get(data['user_id'])
+            if not current_user:
+                return jsonify({'error': 'Пользователь не найден'}), 401
+        except jwt.ExpiredSignatureError:
+            return jsonify({'error': 'Токен истек. Войдите снова.'}), 401
+        except jwt.InvalidTokenError:
+            return jsonify({'error': 'Неверный токен.'}), 401
 
+        # Передаем пользователя в функцию
+        return f(current_user, *args, **kwargs)
+    return decorated
 
-# --- ДЕКОРАТОР ДЛЯ ПРОВЕРКИ РОЛЕЙ ---
-# Этот декоратор проверяет, авторизован ли пользователь и совпадает ли его роль
+# --- ДЕКОРАТОР ДЛЯ ПРОВЕРКИ РОЛЕЙ (JWT) ---
 def role_required(role_name):
     def decorator(f):
         @wraps(f)
-        def decorated_function(*args, **kwargs):
-            # Если не авторизован - ошибка 401
-            if not current_user.is_authenticated:
-                return jsonify({"error": "Неавторизован. Пожалуйста, войдите."}), 401
-            # Если роль не совпадает - ошибка 403
+        def decorated_function(current_user, *args, **kwargs):
             if current_user.role != role_name:
                 return jsonify({"error": "Доступ запрещен. Недостаточно прав."}), 403
-            return f(*args, **kwargs)
-
+            return f(current_user, *args, **kwargs)
         return decorated_function
-
     return decorator
-
 
 # --- МАРШРУТЫ ---
 
@@ -73,36 +84,26 @@ def login():
     data = request.get_json()
     user = User.query.filter_by(username=data.get('username')).first()
 
-    # Проверяем, существует ли пользователь и совпадает ли пароль
     if user and user.check_password(data.get('password')):
-        login_user(user)  # Создаем сессию (устанавливаем Cookie)
-        return jsonify({"message": f"Успешный вход. Привет, {user.username}!", "role": user.role}), 200
+        # Генерируем JWT-токен (живет 2 часа)
+        token = jwt.encode({
+            'user_id': user.id,
+            'role': user.role,
+            'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=2)
+        }, app.config['SECRET_KEY'], algorithm="HS256")
+
+        return jsonify({"token": token, "role": user.role}), 200
 
     return jsonify({"error": "Неверный логин или пароль"}), 401
 
 
-# 3. Выход
-@app.route('/api/logout')
-@login_required  # Только для авторизованных
-def logout():
-    logout_user()  # Очищаем сессию
-    return jsonify({"message": "Вы вышли из системы"}), 200
-
-
-# 4. Закрытый маршрут (только для авторизованных)
-@app.route('/api/profile')
-@login_required
-def profile():
-    return jsonify({"message": f"Это ваш профиль: {current_user.username}", "role": current_user.role})
-
-
 # 5. Админский маршрут (только для роли admin)
 @app.route('/api/admin/users')
+@token_required
 @role_required('admin')
-def get_all_users():
+def get_all_users(current_user):
     users = User.query.all()
     return jsonify([{"id": u.id, "username": u.username, "role": u.role} for u in users])
-
 
 # --- Обработчик ошибок (JSON вместо HTML) ---
 @app.errorhandler(404)
@@ -117,8 +118,8 @@ def internal_error(error):
 
 # --- API ДЛЯ ПРОЕКТОВ С ПАГИНАЦИЕЙ ---
 @app.route('/api/projects', methods=['GET'])
-@login_required
-def get_projects():
+@token_required
+def get_projects(current_user):
     # Получаем номер страницы из URL (по умолчанию 1)
     page = request.args.get('page', 1, type=int)
     # Получаем количество элементов на странице (по умолчанию 10)
@@ -149,28 +150,18 @@ def get_projects():
 
 # --- API для задач с фильтрацией и пагинацией ---
 @app.route('/api/tasks', methods=['GET'])
-@login_required
-def get_tasks():
-    # 1. Параметры пагинации
+@token_required
+def get_tasks(current_user):
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
-
-    # 2. Параметры фильтрации (например, ?status=done)
     status_filter = request.args.get('status')
 
-    # Базовый запрос
-    query = Task.query
+    # Определяем, чьи задачи показывать
+    assignee_filter = current_user.id if current_user.role == 'worker' else None
 
-    # 3. Ограничение доступа по ролям
-    # Если текущий пользователь - исполнитель (worker), он видит только свои задачи
-    if current_user.role == 'worker':
-        query = query.filter(Task.assignee_id == current_user.id)
+    # ОБРАЩАЕМСЯ К РЕПОЗИТОРИЮ, А НЕ К МОДЕЛИ НАПРЯМУЮ
+    query = TaskRepository.get_all_filtered(status=status_filter, assignee_id=assignee_filter)
 
-    # Применяем фильтр по статусу, если он передан
-    if status_filter:
-        query = query.filter(Task.status == status_filter)
-
-    # Выполняем запрос с пагинацией
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
 
     tasks = []
@@ -197,20 +188,20 @@ def get_tasks():
 
 # API для обновления статуса задачи (нужно для Drag-and-Drop)
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
-@login_required
-def update_task_status(task_id):
-    task = Task.query.get(task_id)
+@token_required
+def update_task_status(current_user, task_id):
+    # ИСПОЛЬЗУЕМ РЕПОЗИТОРИЙ
+    task = TaskRepository.get_by_id(task_id)
     if not task:
         return jsonify({"error": "Задача не найдена"}), 404
 
-    # Проверка прав: исполнитель может менять только свои задачи
     if current_user.role == 'worker' and task.assignee_id != current_user.id:
         return jsonify({"error": "Вы не можете менять чужую задачу"}), 403
 
     data = request.get_json()
     if 'status' in data:
-        task.status = data['status']
-        db.session.commit()
+        # ИСПОЛЬЗУЕМ РЕПОЗИТОРИЙ ДЛЯ ОБНОВЛЕНИЯ
+        TaskRepository.update_status(task, data['status'])
         return jsonify({"message": "Статус обновлен", "new_status": task.status}), 200
 
     return jsonify({"error": "Не передан новый статус"}), 400
@@ -221,12 +212,10 @@ def login_page():
     return render_template('login.html')
 
 @app.route('/dashboard')
-@login_required
 def dashboard_page():
     return render_template('dashboard.html')
 
 @app.route('/admin')
-@login_required
 def admin_page():
     return render_template('admin.html')
 # -------------------------------------------

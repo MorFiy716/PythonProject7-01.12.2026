@@ -17,3 +17,8 @@ __pycache__/
 
 # Логи и прочее
 *.log
+
+dist/
+build/
+*.exe
+*.spec

@@ -7,6 +7,10 @@ import datetime
 import threading
 import time
 import logging
+import webbrowser
+from threading import Timer
+import sys
+import os
 
 # --- НАСТРОЙКА ЛОГИРОВАНИЯ ---
 logging.basicConfig(
@@ -31,10 +35,24 @@ def send_notification_async(task_title, new_status):
     thread = threading.Thread(target=worker)
     thread.start()
 
-app = Flask(__name__)
-# Секретный ключ нужен для шифрования сессионных cookie
+
+# --- НАСТРОЙКА ПУТЕЙ ДЛЯ PYINSTALLER ---
+if getattr(sys, 'frozen', False):
+    # Если мы запущены как .exe
+    template_folder = os.path.join(sys._MEIPASS, 'templates')
+    static_folder = os.path.join(sys._MEIPASS, 'static')
+    app = Flask(__name__, template_folder=template_folder, static_folder=static_folder)
+
+    # База данных создается РЯДОМ с .exe файлом
+    db_path = os.path.join(os.path.dirname(sys.executable), 'crm.db')
+    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
+else:
+    # Если мы запущены как обычный Python-скрипт
+    app = Flask(__name__)
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///crm.db'
+
+# Общие настройки для обоих режимов
 app.config['SECRET_KEY'] = 'super-secret-key-for-crm'
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///crm.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
@@ -268,6 +286,12 @@ def get_ai_advice(current_user):
 
     return jsonify({"advice": advice_text, "tasks_analyzed": len(tasks)}), 200
 
+@app.route('/api/shutdown', methods=['POST'])
+def shutdown():
+    # Эта функция завершит работу сервера
+    os._exit(0)
+
+
 # --- Маршруты для отображения страниц D05---
 @app.route('/login')
 def login_page():
@@ -282,7 +306,58 @@ def admin_page():
     return render_template('admin.html')
 # -------------------------------------------
 
-if __name__ == '__main__':
+# --- ФУНКЦИЯ АВТОМАТИЧЕСКОГО НАПОЛНЕНИЯ БАЗЫ (ДЛЯ .EXE) ---
+def init_db():
+    """Создает таблицы и наполняет БД тестовыми данными, если она пуста"""
     with app.app_context():
         db.create_all()
-    app.run(debug=True)
+
+        # Проверяем, есть ли уже пользователи
+        if not User.query.first():
+            print("База данных пуста. Создаем тестовые данные...")
+
+            # Создаем пользователей
+            admin = User(username='admin', role='admin')
+            admin.set_password('admin123')
+
+            manager = User(username='manager', role='manager')
+            manager.set_password('manager123')
+
+            worker = User(username='worker', role='worker')
+            worker.set_password('worker123')
+
+            db.session.add_all([admin, manager, worker])
+            db.session.commit()
+
+            # Создаем проект
+            project = Project(name='Тестовый проект', description='Для демонстрации', manager_id=manager.id)
+            db.session.add(project)
+            db.session.commit()
+
+            # Создаем задачи
+            task1 = Task(title='Спроектировать БД', status='done', project_id=project.id, assignee_id=worker.id)
+            task2 = Task(title='Написать API', status='in_progress', project_id=project.id, assignee_id=worker.id)
+            task3 = Task(title='Сделать верстку', status='todo', project_id=project.id, assignee_id=worker.id)
+            db.session.add_all([task1, task2, task3])
+            db.session.commit()
+
+            print("Тестовые данные успешно созданы!")
+        else:
+            print("База данных уже содержит данные.")
+
+
+if __name__ == '__main__':
+    # 1. Инициализируем базу данных (создаем таблицы и тестовые данные, если нужно)
+    init_db()
+
+
+    # 2. Функция для открытия браузера
+    def open_browser():
+        webbrowser.open_new('http://127.0.0.1:5000/login')
+
+
+    # 3. Запускаем таймер (через 1.5 секунды откроется браузер)
+    Timer(1.5, open_browser).start()
+
+    # 4. Запускаем сервер
+    app.run(debug=False, host='0.0.0.0', port=5000)

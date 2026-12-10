@@ -5,11 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}CRM Система{% endblock %}</title>
     <style>
-        /* Современный CSS */
+        /* ... (ваши стили остаются без изменений) ... */
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background-color: #f4f7f6; color: #333; }
-
-        /* Шапка сайта */
         .navbar {
             background-color: #2c3e50; color: white; padding: 15px 30px;
             display: flex; justify-content: space-between; align-items: center;
@@ -17,11 +15,7 @@
         }
         .navbar a { color: white; text-decoration: none; margin-left: 15px; font-weight: 500; }
         .navbar a:hover { text-decoration: underline; }
-
-        /* Контейнер для контента */
         .container { max-width: 1200px; margin: 20px auto; padding: 0 15px; }
-
-        /* Адаптивность для мобильных */
         @media (max-width: 768px) {
             .navbar { flex-direction: column; gap: 10px; text-align: center; }
         }
@@ -34,7 +28,10 @@
         <div>
             <a href="/dashboard">Доска</a>
             <a href="/admin">Админ-панель</a>
-           <a href="#" onclick="localStorage.removeItem('jwt_token'); window.location.href='/login';">Выйти</a>
+            <a href="#" onclick="localStorage.removeItem('jwt_token'); window.location.href='/login';">Выйти</a>
+
+            <!-- ДОБАВЛЕННАЯ КНОПКА ЗАВЕРШЕНИЯ РАБОТЫ -->
+            <a href="#" onclick="shutdownApp()" style="color: #ff6b6b;">Завершить работу</a>
         </div>
     </nav>
 
@@ -42,5 +39,21 @@
     <div class="container">
         {% block content %}{% endblock %}
     </div>
+
+    <!-- СКРИПТ ДЛЯ ЗАВЕРШЕНИЯ РАБОТЫ -->
+    <script>
+        function shutdownApp() {
+            if (confirm('Вы уверены, что хотите закрыть приложение? Сервер будет остановлен.')) {
+                fetch('/api/shutdown', { method: 'POST' })
+                    .then(() => {
+                        alert('Приложение закрыто. Вы можете закрыть эту страницу.');
+                    })
+                    .catch(() => {
+                        // Если сервер уже выключен, fetch выдаст ошибку, но это нормально
+                        alert('Приложение закрыто.');
+                    });
+            }
+        }
+    </script>
 </body>
 </html>

@@ -4,7 +4,24 @@ from repositories.task_repo import TaskRepository
 from functools import wraps
 import jwt
 import datetime
+import threading
+import time
 
+
+# --- ФОНОВАЯ ОТПРАВКА УВЕДОМЛЕНИЙ ---
+def send_notification_async(task_title, new_status):
+
+    def worker():
+        # Имитируем долгую работу (например, отправку Email)
+        time.sleep(2)
+        log_message = f"[УВЕДОМЛЕНИЕ] Задача '{task_title}' изменила статус на '{new_status}'"
+        print(log_message)
+        # Записываем в файл, чтобы можно было сделать скриншот логов
+        with open("notifications.log", "a", encoding="utf-8") as f:
+            f.write(log_message + "\n")
+
+    thread = threading.Thread(target=worker)
+    thread.start()
 
 app = Flask(__name__)
 # Секретный ключ нужен для шифрования сессионных cookie
@@ -202,9 +219,40 @@ def update_task_status(current_user, task_id):
     if 'status' in data:
         # ИСПОЛЬЗУЕМ РЕПОЗИТОРИЙ ДЛЯ ОБНОВЛЕНИЯ
         TaskRepository.update_status(task, data['status'])
+
+        # ЗАПУСКАЕМ УВЕДОМЛЕНИЕ В ФОНЕ (не блокирует ответ)
+        send_notification_async(task.title, task.status)
+
         return jsonify({"message": "Статус обновлен", "new_status": task.status}), 200
 
     return jsonify({"error": "Не передан новый статус"}), 400
+
+
+# --- ИИ-АССИСТЕНТ ---
+@app.route('/api/ai-advice', methods=['GET'])
+@token_required
+def get_ai_advice(current_user):
+    # 1. Собираем задачи пользователя в работе
+    query = TaskRepository.get_all_filtered(status='in_progress', assignee_id=current_user.id)
+    tasks = query.all()
+
+    if not tasks:
+        return jsonify({
+                           "advice": "У вас нет активных задач в работе."}), 200
+
+    # 2. Имитация работы нейросети (анализ приоритетов)
+    # В реальности здесь был бы вызов API LLM (например, OpenAI или локальной Ollama)
+    task_titles = [t.title for t in tasks]
+    # Простая логика: советуем начать с той, у которой есть дедлайн, иначе с первой
+
+    # Формируем красивый ответ
+    advice_text = f"Привет, {current_user.username}! Я проанализировал твои {len(tasks)} активные задачи.\n\n"
+    advice_text += "Мой совет: начни день с задачи «" + task_titles[0] + "», так как она требует концентрации. "
+    if len(tasks) > 1:
+        advice_text += f"После неё переключись на «{task_titles[1]}». "
+    advice_text += "\n\nНе забывай делать перерывы каждые 45 минут!"
+
+    return jsonify({"advice": advice_text, "tasks_analyzed": len(tasks)}), 200
 
 # --- Маршруты для отображения страниц D05---
 @app.route('/login')
